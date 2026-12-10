@@ -133,7 +133,7 @@ textarea.edit{width:100%;min-height:240px;border:1px solid var(--accent);border-
 <div id="toast"></div>
 <button id="pos" hidden></button>
 <div id="selbar" hidden></div>
-<input type="file" id="fileTxt" accept=".txt,text/plain" multiple hidden>
+<input type="file" id="fileTxt" multiple hidden>
 <input type="file" id="fileJson" accept=".json,application/json" hidden>
 
 <script>
@@ -395,7 +395,7 @@ async function showHome(){
   var list = await getStories();
   var html = '';
   if (!list.length) {
-    html = '<div class="empty"><div class="big">🗂️</div><h2>還沒有任何劇情</h2><p class="muted">把 AI 聊天紀錄匯出的 txt 匯入這裡，<br>就能分章、修改、整理成好讀的故事。<br>一次可以選很多個檔案。</p><button class="btn sm" id="hHelp" style="margin-top:6px">📖 先看使用說明</button></div>';
+    html = '<div class="empty"><div class="big">🗂️</div><h2>還沒有任何劇情</h2><p class="muted">把 AI 聊天紀錄（卿卿我我 txt、ChatGPT 匯出檔）匯入這裡，<br>就能分章、修改、整理成好讀的故事。<br>一次可以選很多個檔案。</p><button class="btn sm" id="hHelp" style="margin-top:6px">📖 先看使用說明</button></div>';
   } else {
     html = list.map(function(s){
       var tags = (s.tags || '').split(/[,，、\s]+/).filter(Boolean).map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join('');
@@ -406,7 +406,7 @@ async function showHome(){
         (tags ? '<div>' + tags + '</div>' : '') + '</button>';
     }).join('');
   }
-  html += '<div class="row" style="margin-top:16px"><button class="btn pri" id="hImport" style="flex:1">＋ 匯入 txt</button></div><p class="small muted" id="usage" style="text-align:center"></p>';
+  html += '<div class="row" style="margin-top:16px"><button class="btn pri" id="hImport" style="flex:1">＋ 匯入檔案</button></div><p class="small muted" style="text-align:center;margin:8px 0 0">支援：卿卿我我的 txt、ChatGPT 匯出檔（.zip / .dat / conversations.json）</p><p class="small muted" id="usage" style="text-align:center"></p>';
   $('#view').innerHTML = html;
   $('#hImport').onclick = function(){ $('#fileTxt').click(); };
   var hh = $('#hHelp'); if (hh) hh.onclick = openHelp;
@@ -424,7 +424,7 @@ async function showHome(){
 
 function openHelp(){
   openModal('<h2>📖 使用說明</h2><div class="mb small" style="font-size:15px">' +
-    '<p><b>1. 匯入</b>：在 AI 聊天 App 裡用官方功能匯出聊天紀錄 txt，回到這裡按「＋ 匯入 txt」。目前支援「卿卿我我」的匯出格式，也就是每則訊息開頭是「[2026-04-26 19:01:00] 名字: 」的 txt。幾十 MB 的大檔也可以。匯入時勾選哪些是「我方」（你自己打的字）。</p>' +
+    '<p><b>1. 匯入</b>：在 AI 聊天 App 裡用官方功能匯出聊天紀錄 txt，回到這裡按「＋ 匯入檔案」。目前支援兩種：①「卿卿我我」匯出的 txt；② ChatGPT 的匯出檔（到 ChatGPT「設定 → 資料控制 → 匯出資料」，收到信後下載的 .zip，iPhone 有時會存成 .dat，直接選它就好，不用解壓縮）。匯入 ChatGPT 時可以勾選要哪幾段對話。幾十 MB 的大檔也可以。匯入時勾選哪些是「我方」（你自己打的字）。</p>' +
     '<p><b>2. 閱讀</b>：一直往下滑就會自動載入。右下角的 📍 可以拖拉跳到任何位置。我方訊息預設只顯示一行提示，點上方按鈕可以切換。</p>' +
     '<p><b>3. 整理</b>：打開上方「✏️ 整理模式」，點文字就能直接修改（會自動儲存），每則下方可以分章、接上下一則、刪除；勾選多則可以一次合併或刪除。按錯了按頂部的 ↶ 復原。</p>' +
     '<p><b>4. 小幫手</b>：🧹 裡有自動建議分章、⚡ 快速分類、找出可能不重要的段落、修補被截斷的回覆、尋找取代、AI 錯字檢查。</p><p><b>5. 分類與收起</b>：章節或訊息可以標成 ⭐主線／🌿支線／☕日常／📦收起。收起的劇情閱讀時會縮成一行，點一下能展開，匯出章節時也不會放進去。上方「📦 收起的劇情」按鈕可以切換折疊／全部展開／完全隱藏。</p>' +
@@ -447,6 +447,12 @@ function progressSheet(title){
 }
 
 async function importOne(file, n, total){
+  try {
+    var hd = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (hd[0] === 0x50 && hd[1] === 0x4b) return importGPT(file, 'zip');
+    var peek = (await file.slice(0, 200).text()).replace(/^\uFEFF/, '').trim();
+    if (peek[0] === '[' || peek[0] === '{') return importGPT(file, 'json', await file.text());
+  } catch (e) {}
   var prog = progressSheet('匯入 ' + (total > 1 ? '(' + n + '/' + total + ') ' : '') + file.name);
   var text;
   try { text = await file.text(); } catch (e) { delete $('#modal').dataset.lock; closeModal(); toast('讀不到檔案'); return; }
@@ -507,6 +513,159 @@ async function importOne(file, n, total){
   S.story = story; S.light = await loadLight(story.id); await refreshStats();
   delete $('#modal').dataset.lock; closeModal();
   toast(choice.target ? '已合併，新增 ' + fmtNum(msgs.length) + ' 則' : '匯入完成：' + fmtNum(msgs.length) + ' 則');
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
+}
+
+/* ================= 匯入 ChatGPT 匯出檔（.zip / .dat / conversations.json） ================= */
+async function zipEntries(file){
+  var size = file.size, tl = Math.min(size, 65557), tail = new DataView(await file.slice(size - tl).arrayBuffer()), e = -1, i;
+  for (i = tl - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('壓縮檔不完整，可能還沒下載完');
+  var count = tail.getUint16(e + 10, true), cdSize = tail.getUint32(e + 12, true), cdOff = tail.getUint32(e + 16, true);
+  if (cdOff === 0xFFFFFFFF || count === 0xFFFF || cdSize === 0xFFFFFFFF) {
+    var loc = e - 20;
+    if (loc < 0 || tail.getUint32(loc, true) !== 0x07064b50) throw new Error('壓縮檔格式無法辨識');
+    var zo = Number(tail.getBigUint64(loc + 8, true)), z = new DataView(await file.slice(zo, zo + 56).arrayBuffer());
+    count = Number(z.getBigUint64(32, true)); cdSize = Number(z.getBigUint64(40, true)); cdOff = Number(z.getBigUint64(48, true));
+  }
+  var cd = new DataView(await file.slice(cdOff, cdOff + cdSize).arrayBuffer()), out = [], p = 0, dec = new TextDecoder();
+  for (var k = 0; k < count && p + 46 <= cd.byteLength; k++) {
+    if (cd.getUint32(p, true) !== 0x02014b50) break;
+    var method = cd.getUint16(p + 10, true), csize = cd.getUint32(p + 20, true), usize = cd.getUint32(p + 24, true);
+    var nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true), off = cd.getUint32(p + 42, true);
+    var name = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nl));
+    if (csize === 0xFFFFFFFF || usize === 0xFFFFFFFF || off === 0xFFFFFFFF) {
+      var q = p + 46 + nl, qe = q + xl;
+      while (q + 4 <= qe) {
+        var id = cd.getUint16(q, true), sz = cd.getUint16(q + 2, true), r = q + 4;
+        if (id === 1) {
+          if (usize === 0xFFFFFFFF) { usize = Number(cd.getBigUint64(r, true)); r += 8; }
+          if (csize === 0xFFFFFFFF) { csize = Number(cd.getBigUint64(r, true)); r += 8; }
+          if (off === 0xFFFFFFFF) { off = Number(cd.getBigUint64(r, true)); r += 8; }
+        }
+        q += 4 + sz;
+      }
+    }
+    out.push({name:name, method:method, csize:csize, off:off});
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function zipRead(file, en){
+  var lh = new DataView(await file.slice(en.off, en.off + 30).arrayBuffer());
+  if (lh.getUint32(0, true) !== 0x04034b50) throw new Error('壓縮檔內容損壞');
+  var start = en.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), blob = file.slice(start, start + en.csize);
+  if (en.method === 0) return await blob.text();
+  if (en.method !== 8) throw new Error('不支援這種壓縮方式');
+  if (typeof DecompressionStream === 'undefined') throw new Error('這個瀏覽器太舊無法解壓縮，請先解壓縮，再匯入裡面的 conversations.json');
+  return await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+}
+function gptTime(sec){
+  var d = new Date((sec || 0) * 1000), z = function(n){ return String(n).padStart(2, '0'); };
+  return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+}
+/* ChatGPT 的對話是樹狀的（重新生成、編輯會分岔），只取最後實際顯示的那一條 */
+function gptLinear(c){
+  var map = c.mapping || {}, node = c.current_node, chain = [], seen = {}, k;
+  if (!node || !map[node]) {
+    var best = null;
+    for (k in map) { var nd = map[k]; if (!nd.children || !nd.children.length) { var tt = (nd.message && nd.message.create_time) || 0; if (!best || tt >= best.t) best = {id:k, t:tt}; } }
+    node = best && best.id;
+  }
+  while (node && map[node] && !seen[node]) { seen[node] = 1; chain.push(map[node]); node = map[node].parent; }
+  chain.reverse();
+  var msgs = [], last = c.create_time || 0;
+  chain.forEach(function(n){
+    var m = n.message; if (!m || !m.author) return;
+    var role = m.author.role; if (role !== 'user' && role !== 'assistant') return;
+    var md = m.metadata || {}; if (md.is_visually_hidden_from_conversation || md.is_user_system_message) return;
+    var ct = m.content || {}, type = ct.content_type, text = '';
+    if (type === 'text' || type === 'multimodal_text') text = (ct.parts || []).map(function(p){ return typeof p === 'string' ? p : (p && p.content_type && /image/.test(p.content_type) ? '［圖片］' : (p && p.text) || ''); }).join('\n');
+    else return;
+    text = text.replace(/[^]*/g, '').replace(/[-]/g, '').replace(/\r\n?/g, '\n').trim();
+    if (!text) return;
+    var t = m.create_time || last; last = t;
+    msgs.push({role:role, t:t, text:text});
+  });
+  return {id:c.id || c.conversation_id || '', title:(c.title || '未命名對話').trim(), create:c.create_time || (msgs[0] && msgs[0].t) || 0, messages:msgs};
+}
+async function importGPT(file, kind, text){
+  var prog = progressSheet('讀取 ChatGPT 匯出檔…'), raw = [];
+  try {
+    if (kind === 'zip') {
+      var ents = await zipEntries(file);
+      var tg = ents.filter(function(en){ return /(^|\/)conversations(-\d+)?\.json$/i.test(en.name); }).sort(function(a, b){ return a.name < b.name ? -1 : 1; });
+      if (!tg.length) throw new Error('壓縮檔裡找不到 conversations.json，可能不是 ChatGPT 的匯出檔');
+      for (var i = 0; i < tg.length; i++) {
+        prog(i / tg.length, '解開 ' + tg[i].name.split('/').pop() + '（' + (i + 1) + '/' + tg.length + '）');
+        var arr = JSON.parse(await zipRead(file, tg[i]));
+        raw = raw.concat(Array.isArray(arr) ? arr : (arr.conversations || []));
+      }
+    } else {
+      var j = JSON.parse(text);
+      raw = Array.isArray(j) ? j : (j.conversations || [j]);
+    }
+  } catch (e) { delete $('#modal').dataset.lock; closeModal(); toast(e && e.message && !/JSON|Unexpected/.test(e.message) ? e.message : '讀不懂這個檔案，可能不是 ChatGPT 的匯出檔'); return; }
+  prog(.95, '整理對話中…');
+  var convs = raw.filter(function(c){ return c && c.mapping; }).map(gptLinear).filter(function(c){ return c.messages.length; });
+  convs.sort(function(a, b){ return b.create - a.create; });
+  delete $('#modal').dataset.lock;
+  if (!convs.length) { closeModal(); toast('檔案裡沒有找到對話'); return; }
+  var stories = await getStories();
+  var opt = await new Promise(function(resolve){
+    openModal('<h2>匯入 ChatGPT 對話</h2><p class="small muted">在 ' + esc(file.name) + ' 裡找到 <b>' + fmtNum(convs.length) + '</b> 段對話。重新生成或編輯過的地方，只會取最後顯示的版本。</p>' +
+      '<div class="row" style="gap:10px"><div class="field" style="flex:1"><label>你的名字</label><input type="text" id="gU" value="' + esc(lsGet('gptUser', '我')) + '"></div><div class="field" style="flex:1"><label>AI 的名字</label><input type="text" id="gA" value="' + esc(lsGet('gptAI', 'ChatGPT')) + '"></div></div>' +
+      '<p class="small muted" style="margin-top:-4px">如果是角色扮演，可以把 AI 的名字改成角色名。</p>' +
+      '<div class="field"><input type="search" id="gQ" placeholder="搜尋對話標題…"></div>' +
+      '<div class="row" style="margin-bottom:6px"><button class="btn sm" id="gAll">全選</button><button class="btn sm" id="gNone">全不選</button><span class="small muted" id="gCnt" style="margin-left:auto"></span></div>' +
+      '<div class="card" style="padding:2px 12px;max-height:42vh;overflow:auto" id="gList">' + convs.map(function(c, i){
+        var n = c.messages.reduce(function(a, m){ return a + m.text.length; }, 0), had = stories.some(function(s){ return s.gptId && s.gptId === c.id; });
+        return '<label class="opt" data-t="' + esc(c.title.toLowerCase()) + '"><input type="checkbox" class="gS" value="' + i + '"><span class="grow"><b>' + esc(c.title) + '</b><div class="small muted">' + esc(gptTime(c.create).slice(0, 10)) + ' · ' + c.messages.length + ' 則 · 約 ' + fmtNum(n) + ' 字' + (had ? ' · <span style="color:var(--q)">已匯入過（會只補上新的部分）</span>' : '') + '</div></span></label>';
+      }).join('') + '</div>' +
+      '<div class="field"><label>匯入方式</label><div class="seg"><label><input type="radio" name="gMode" value="each" checked><span>每段對話一個存檔</span></label><label><input type="radio" name="gMode" value="one"><span>合成一個存檔</span></label></div><p class="small muted">合成一個時，每段對話會自動變成一個章節。</p></div>' +
+      '<div class="row" style="justify-content:flex-end"><button class="btn" id="gNo">取消</button><button class="btn pri" id="gOk">開始匯入</button></div>');
+    function cnt(){ $('#gCnt').textContent = '已選 ' + document.querySelectorAll('.gS:checked').length + ' 段'; }
+    cnt();
+    $('#gList').addEventListener('change', cnt);
+    $('#gQ').oninput = function(){ var q = this.value.trim().toLowerCase(); Array.prototype.forEach.call(document.querySelectorAll('#gList .opt'), function(l){ l.style.display = !q || l.dataset.t.indexOf(q) >= 0 ? '' : 'none'; }); };
+    $('#gAll').onclick = function(){ Array.prototype.forEach.call(document.querySelectorAll('#gList .opt'), function(l){ if (l.style.display !== 'none') l.querySelector('input').checked = true; }); cnt(); };
+    $('#gNone').onclick = function(){ Array.prototype.forEach.call(document.querySelectorAll('.gS'), function(x){ x.checked = false; }); cnt(); };
+    $('#gNo').onclick = function(){ closeModal(); resolve(null); };
+    $('#gOk').onclick = function(){
+      var pick = Array.prototype.slice.call(document.querySelectorAll('.gS:checked')).map(function(x){ return convs[+x.value]; });
+      if (!pick.length) return toast('還沒選任何對話');
+      var r = {pick:pick, user:$('#gU').value.trim() || '我', ai:$('#gA').value.trim() || 'ChatGPT', mode:(document.querySelector('[name=gMode]:checked') || {}).value || 'each'};
+      lsSet('gptUser', r.user); lsSet('gptAI', r.ai); closeModal(); resolve(r);
+    };
+  });
+  if (!opt) return;
+  function toMsgs(c){
+    var list = c.messages.map(function(m){ return {time:gptTime(m.t), speaker:m.role === 'user' ? opt.user : opt.ai, text:m.text}; });
+    timeIdx(list); return list;
+  }
+  prog = progressSheet('寫入中…');
+  var groups = opt.mode === 'one'
+    ? [{title:'ChatGPT 對話合集', gptId:'', msgs:[].concat.apply([], opt.pick.slice().sort(function(a, b){ return a.create - b.create; }).map(function(c){ var l = toMsgs(c); l[0].chap = c.title; l[0].cm = {status:'todo', adult:false, hidden:false, id:'', order:'', date:'', characters:null}; return l; }))}]
+    : opt.pick.map(function(c){ return {title:c.title, gptId:c.id, msgs:toMsgs(c)}; });
+  var added = 0, made = 0;
+  for (var g = 0; g < groups.length; g++) {
+    var gr = groups[g], st = gr.gptId ? stories.filter(function(s){ return s.gptId === gr.gptId; })[0] : null, msgs = gr.msgs;
+    if (st) {
+      var keys = {}; (await loadLight(st.id)).forEach(function(m){ keys[m.k] = 1; });
+      msgs = msgs.filter(function(m){ return !keys[m.time + '|' + m.speaker + '|' + m.text.length]; });
+    } else {
+      st = {id:uid(), title:gr.title, character:opt.ai, userSpeakers:[opt.user], tags:'ChatGPT', summary:'', created:Date.now(), files:[file.name], gptId:gr.gptId};
+      made++;
+    }
+    await putStory(st);
+    for (var b = 0; b < msgs.length; b += 400) await insertBatch(st.id, msgs.slice(b, b + 400));
+    S.story = st; S.light = await loadLight(st.id); await refreshStats();
+    added += msgs.length;
+    prog((g + 1) / groups.length, '已處理 ' + (g + 1) + ' / ' + groups.length + ' 段');
+  }
+  delete $('#modal').dataset.lock; closeModal();
+  if (groups.length > 1) S.story = null;
+  toast('匯入完成：' + (made ? '新增 ' + made + ' 個存檔，' : '') + '共 ' + fmtNum(added) + ' 則');
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
 }
 
