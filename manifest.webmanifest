@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "劇情歸檔室",
+  "short_name": "劇情歸檔室",
+  "description": "把和 AI 角色聊出來的長篇對話，整理成一本自己的劇情本",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f1e9",
+  "theme_color": "#f6f1e9",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
